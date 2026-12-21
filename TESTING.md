@@ -289,7 +289,7 @@ drumgen generate --prompt "rock 120bpm" --bpm 140 --bars 32 --out override_bpm.m
    - ✅ Time signature 4/4
    - ✅ Kaikki instrumentit läsna (kick, snare, hat, ride, crash, toms)
 
-Muutoksille, jotka tuottavat tai muokkaavat MIDI-tiedostoja, tämä import-testi on pakollinen ennen PR:aa. Aja ensin `drumgen validate-midi output.mid` ja kirjaa PR:ään REAPER-versio sekä import-testin tulos.
+Muutoksille, jotka tuottavat tai muokkaavat MIDI-tiedostoja, REAPER-import-testi on pakollinen ennen PR:aa. Aja ensin `drumgen validate-midi output.mid` ja kirjaa PR:ään REAPER-versio sekä import-testin tulos. Yllä oleva tarkistuslista on esimerkki: kanava 10 ja oikea tempo vaaditaan aina, mutta time signaturen ja instrumenttien tulee vastata testattavaa tiedostoa — esim. `make-empty` tuottaa vain kick/snare/hi-hat -setin ja tukee myös 3/4:ää, joten 4/4:ää tai täyttä settiä ei vaadita kaikilta tulosteilta.
 
 ### Suositellut Samplerit
 
