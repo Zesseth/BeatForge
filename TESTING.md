@@ -150,7 +150,7 @@ python tools/static_no_audio_egress.py
 
 ** Jos kaikki lapaisee, voit tehdä commitin! **
 
-**Testausympäristö:** Koodimuutokset testataan Linux-ympäristössä (jakelu vapaa). Ubuntu-CI ei korvaa paikallista testiä. Kirjaa PR:ään käyttöjärjestelmä (`cat /etc/os-release`), `python --version`, ajetut komennot ja tulokset. Ylläpitäjä varmistaa muutokset Fedoralla ennen mergeä. Pelkät dokumentaatiomuutokset voivat merkitä testin `N/A`.
+**Testausympäristö:** Koodimuutokset testataan Linux-ympäristössä (jakelu vapaa). Ubuntu-CI ei korvaa paikallista testiä. Kirjaa PR:ään käyttöjärjestelmä (`cat /etc/os-release`), `python --version`, ajetut komennot ja tulokset. Ylläpitäjä varmistaa muutokset Fedoralla ennen mergeä — jos muutos ei toimi Fedoralla, sitä ei mergetä. Pelkät dokumentaatiomuutokset voivat merkitä testin `N/A`.
 
 ---
 

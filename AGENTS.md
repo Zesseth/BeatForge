@@ -142,7 +142,7 @@ Pre-merge checklist for every PR:
 5. `pytest -m no_network`
 6. `python tools/static_no_audio_egress.py`
 7. (M0.4 onward) `pytest tests/privacy -q`
-8. For code changes, run the full local check on Linux; documentation-only changes may mark this `N/A`. Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. Any Linux distro is fine — the maintainer validates on Fedora before merge.
+8. For code changes, run the full local check on Linux; documentation-only changes may mark this `N/A`. Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. Any Linux distro is fine for the contributor check — the maintainer validates on Fedora before merge, and changes that fail on Fedora are not merged.
 9. For changes that produce or modify `.mid` artifacts, run `drumgen validate-midi`, import the output into REAPER on Linux, and verify GM drum notes, channel 10, tempo, and time signature. Record the REAPER version and result in the PR.
 
 ---

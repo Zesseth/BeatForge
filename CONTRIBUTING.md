@@ -23,7 +23,7 @@ Thanks for your interest! BeatForge is built to be approachable both for human c
    pytest -q
    pytest -m no_network
    ```
-   Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. The maintainer validates on Fedora before merge.
+   Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. The maintainer validates on Fedora before merge; changes that fail on Fedora are not merged.
 5. For changes that produce or modify `.mid` artifacts, run `drumgen validate-midi` and import the output into REAPER on Linux. Verify GM drum notes, channel 10, tempo, and time signature, and record the REAPER version and result in the PR. See [`TESTING.md`](TESTING.md) for the manual steps.
 6. Open a PR. Fill in the template. Link the issue with `Closes #N`.
 
