@@ -8,7 +8,7 @@ If you only read one section, read **§ 1 Non-negotiables**. Violating any item 
 
 ## 0. What this project is
 
-BeatForge is a **privacy-first, Debian-first CLI tool** that produces **REAPER-importable drum MIDI** from:
+BeatForge is a **privacy-first, Linux-first CLI tool** that produces **REAPER-importable drum MIDI** from:
 
 - text prompts (e.g. *"punk 180bpm, snare on 2&4, fills before chorus"*), and/or
 - a local audio file (bass, guitar, or rough mix), and/or
@@ -125,7 +125,7 @@ examples/
 
 ## 4. Standard tooling baseline
 
-- Python 3.11 (Debian 12+ / Ubuntu 24.04 target).
+- Python 3.11 (any modern Linux distro; CI runs on Ubuntu 24.04, maintainer validates on Fedora).
 - Virtualenv at `.venv`.
 - `pyproject.toml` is the source of truth; pin major versions of `librosa`, `mido`/`pretty_midi`, and any ML libs exactly.
 - Linters: `ruff check .` + `ruff format --check .`.
@@ -156,7 +156,7 @@ Pre-merge checklist for every PR:
 - **`time.time()` and `random.random()` are forbidden in generation paths.** Use a passed-in `np.random.Generator` or `random.Random(seed)` instance. Anything else breaks determinism.
 - **Do not commit audio fixtures.** Test fixtures must be synthesised at test time (e.g. a 2-second click track via `numpy` + `soundfile`) so the repo stays small and free of copyright concerns. See `tests/audio/make_fixture.py` for the pattern (introduced in M2.1).
 - **REAPER channel routing.** Generated MIDI must use channel 10. REAPER routes channel 10 to whatever sampler the user maps. Do not assume any specific sampler.
-- **Linux is the runtime target.** Development on Windows or macOS is fine, but CI runs on Ubuntu and the runtime must work on Debian 12+. Avoid path-separator and shell-specific assumptions.
+- **Linux is the runtime target.** Development on Windows or macOS is fine, but CI runs on Ubuntu and the runtime must work on any modern Linux distro (the maintainer validates on Fedora). Avoid path-separator and shell-specific assumptions.
 
 ---
 

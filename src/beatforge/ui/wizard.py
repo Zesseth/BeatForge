@@ -6,7 +6,7 @@ flags. It reuses the same pure generation functions as the `generate`
 subcommand, so output stays deterministic and REAPER-ready.
 
 The wizard is deliberately dependency-free: it reads lines from stdin
-via typer.prompt/typer.confirm so it works in every terminal on Debian
+via typer.prompt/typer.confirm so it works in every terminal on Linux
 (and remains testable via typer's CliRunner input stream).
 """
 
