@@ -15,7 +15,7 @@ Thanks for your interest! BeatForge is built to be approachable both for human c
 1. Pick or open an issue. If none fits, propose one before writing code.
 2. Create a feature branch off `main` named `feat/<short-slug>` or `fix/<short-slug>`.
 3. Implement the change. Add or update tests in `tests/`.
-4. Run the full local check before pushing. Code changes must be tested on Debian 12+, the reference test OS; documentation-only changes may mark this `N/A`:
+4. Run the full local check before pushing on Linux (any distro); documentation-only changes may mark this `N/A`:
    ```bash
    ruff check .
    ruff format --check .
@@ -23,7 +23,7 @@ Thanks for your interest! BeatForge is built to be approachable both for human c
    pytest -q
    pytest -m no_network
    ```
-   Record `cat /etc/debian_version`, `python --version`, and the results in the PR.
+   Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. The maintainer validates on Fedora before merge.
 5. For changes that produce or modify `.mid` artifacts, run `drumgen validate-midi` and import the output into REAPER on Linux. Verify GM drum notes, channel 10, tempo, and time signature, and record the REAPER version and result in the PR. See [`TESTING.md`](TESTING.md) for the manual steps.
 6. Open a PR. Fill in the template. Link the issue with `Closes #N`.
 

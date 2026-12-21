@@ -150,7 +150,7 @@ python tools/static_no_audio_egress.py
 
 ** Jos kaikki lapaisee, voit tehdä commitin! **
 
-**Testausympäristö:** Koodimuutokset testataan Debian 12+ -ympäristössä, joka on projektin viitekäyttöjärjestelmä. Ubuntu-CI ei korvaa paikallista Debian-testiä. Kirjaa PR:ään `cat /etc/debian_version`, `python --version`, ajetut komennot ja tulokset. Pelkät dokumentaatiomuutokset voivat merkitä Debian-testin `N/A`.
+**Testausympäristö:** Koodimuutokset testataan Linux-ympäristössä (jakelu vapaa). Ubuntu-CI ei korvaa paikallista testiä. Kirjaa PR:ään käyttöjärjestelmä (`cat /etc/os-release`), `python --version`, ajetut komennot ja tulokset. Ylläpitäjä varmistaa muutokset Fedoralla ennen mergeä. Pelkät dokumentaatiomuutokset voivat merkitä testin `N/A`.
 
 ---
 
@@ -415,7 +415,7 @@ python -m pytest --cov=src --cov-report=html
 - [ ] `python -m pytest -m no_network` ✅
 - [ ] `python tools/static_no_audio_egress.py` ✅
 - [ ] Kaikki testit lapaisevat ✅
-- [ ] Koodimuutokset testattu Debian 12+ -ympäristössä; versiot ja tulokset kirjattu PR:ään (`N/A` vain dokumentaatiomuutoksille) ✅
+- [ ] Koodimuutokset testattu Linux-ympäristössä; versiot ja tulokset kirjattu PR:ään (`N/A` vain dokumentaatiomuutoksille) ✅
 - [ ] MIDI-muutoksille `drumgen validate-midi` ja REAPER-import Linuxissa; REAPER-versio ja tulos kirjattu PR:ään (`N/A`, jos MIDI-tiedostot eivät muutu) ✅
 - [ ] Koodi on formatoitu ✅
 - [ ] Ei uusia `TODO`/`FIXME` kommentteja ✅
