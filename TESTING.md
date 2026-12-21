@@ -150,6 +150,8 @@ python tools/static_no_audio_egress.py
 
 ** Jos kaikki lapaisee, voit tehdä commitin! **
 
+**Testausympäristö:** Koodimuutokset testataan Linux-ympäristössä (jakelu vapaa). Ubuntu-CI ei korvaa paikallista testiä. Kirjaa PR:ään käyttöjärjestelmä (`cat /etc/os-release`), `python --version`, ajetut komennot ja tulokset. Ylläpitäjä varmistaa muutokset Fedoralla ennen mergeä — jos muutos ei toimi Fedoralla, sitä ei mergetä. Pelkät dokumentaatiomuutokset voivat merkitä testin `N/A`.
+
 ---
 
 ## 🎵 Musiikillinen Testaus
@@ -287,6 +289,8 @@ drumgen generate --prompt "rock 120bpm" --bpm 140 --bars 32 --out override_bpm.m
    - ✅ Time signature 4/4
    - ✅ Kaikki instrumentit läsna (kick, snare, hat, ride, crash, toms)
 
+Muutoksille, jotka tuottavat tai muokkaavat MIDI-tiedostoja, REAPER-import-testi on pakollinen ennen PR:aa. Aja ensin `drumgen validate-midi output.mid` ja kirjaa PR:ään REAPER-versio sekä import-testin tulos. Yllä oleva tarkistuslista on esimerkki: kanava 10 ja oikea tempo vaaditaan aina, mutta time signaturen ja instrumenttien tulee vastata testattavaa tiedostoa — esim. `make-empty` tuottaa vain kick/snare/hi-hat -setin ja tukee myös 3/4:ää, joten 4/4:ää tai täyttä settiä ei vaadita kaikilta tulosteilta.
+
 ### Suositellut Samplerit
 
 | Sampler | Ohje |
@@ -411,6 +415,8 @@ python -m pytest --cov=src --cov-report=html
 - [ ] `python -m pytest -m no_network` ✅
 - [ ] `python tools/static_no_audio_egress.py` ✅
 - [ ] Kaikki testit lapaisevat ✅
+- [ ] Koodimuutokset testattu Linux-ympäristössä; versiot ja tulokset kirjattu PR:ään (`N/A` vain dokumentaatiomuutoksille) ✅
+- [ ] MIDI-muutoksille `drumgen validate-midi` ja REAPER-import Linuxissa; REAPER-versio ja tulos kirjattu PR:ään (`N/A`, jos MIDI-tiedostot eivät muutu) ✅
 - [ ] Koodi on formatoitu ✅
 - [ ] Ei uusia `TODO`/`FIXME` kommentteja ✅
 
