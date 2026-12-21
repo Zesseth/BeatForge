@@ -142,6 +142,8 @@ Pre-merge checklist for every PR:
 5. `pytest -m no_network`
 6. `python tools/static_no_audio_egress.py`
 7. (M0.4 onward) `pytest tests/privacy -q`
+8. For code changes, run the full local check on Debian 12+, the reference test OS; documentation-only changes may mark this `N/A`. Record `cat /etc/debian_version`, `python --version`, and the results in the PR.
+9. For changes that produce or modify `.mid` artifacts, run `drumgen validate-midi`, import the output into REAPER on Linux, and verify GM drum notes, channel 10, tempo, and time signature. Record the REAPER version and result in the PR.
 
 ---
 

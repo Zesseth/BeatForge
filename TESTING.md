@@ -150,6 +150,8 @@ python tools/static_no_audio_egress.py
 
 ** Jos kaikki lapaisee, voit tehdä commitin! **
 
+**Testausympäristö:** Koodimuutokset testataan Debian 12+ -ympäristössä, joka on projektin viitekäyttöjärjestelmä. Ubuntu-CI ei korvaa paikallista Debian-testiä. Kirjaa PR:ään `cat /etc/debian_version`, `python --version`, ajetut komennot ja tulokset. Pelkät dokumentaatiomuutokset voivat merkitä Debian-testin `N/A`.
+
 ---
 
 ## 🎵 Musiikillinen Testaus
@@ -287,6 +289,8 @@ drumgen generate --prompt "rock 120bpm" --bpm 140 --bars 32 --out override_bpm.m
    - ✅ Time signature 4/4
    - ✅ Kaikki instrumentit läsna (kick, snare, hat, ride, crash, toms)
 
+Muutoksille, jotka tuottavat tai muokkaavat MIDI-tiedostoja, tämä import-testi on pakollinen ennen PR:aa. Aja ensin `drumgen validate-midi output.mid` ja kirjaa PR:ään REAPER-versio sekä import-testin tulos.
+
 ### Suositellut Samplerit
 
 | Sampler | Ohje |
@@ -411,6 +415,8 @@ python -m pytest --cov=src --cov-report=html
 - [ ] `python -m pytest -m no_network` ✅
 - [ ] `python tools/static_no_audio_egress.py` ✅
 - [ ] Kaikki testit lapaisevat ✅
+- [ ] Koodimuutokset testattu Debian 12+ -ympäristössä; versiot ja tulokset kirjattu PR:ään (`N/A` vain dokumentaatiomuutoksille) ✅
+- [ ] MIDI-muutoksille `drumgen validate-midi` ja REAPER-import Linuxissa; REAPER-versio ja tulos kirjattu PR:ään (`N/A`, jos MIDI-tiedostot eivät muutu) ✅
 - [ ] Koodi on formatoitu ✅
 - [ ] Ei uusia `TODO`/`FIXME` kommentteja ✅
 
