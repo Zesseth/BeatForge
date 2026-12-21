@@ -1,6 +1,6 @@
 # BeatForge
 
-**Privacy-first, Debian-first CLI that generates editable drum MIDI for REAPER from local audio and/or text prompts.**
+**Privacy-first, Linux-first CLI that generates editable drum MIDI for REAPER from local audio and/or text prompts.**
 
 > Status: pre-alpha. M0 (foundation) and M1 (rules-based prompt-driven generation) are implemented and merged — 58 tests green, CI clean. Audio analysis, MIDI editing, and the ML groove model land in M2–M5. See [`ROADMAP.md`](ROADMAP.md) and the GitHub Issues backlog.
 
@@ -11,7 +11,7 @@
 - A **command-line tool** that produces **REAPER-importable drum MIDI** (`.mid`, GM drum map, channel 10).
 - Optionally takes **a local audio file** (bass, guitar, or rough mix) and/or **a text prompt** describing the desired feel.
 - Always outputs editable MIDI — never rendered audio. You bring the drum sampler/plugin.
-- Designed to run **fully locally on Debian Linux**. Audio is processed on your machine and **never uploaded anywhere**.
+- Designed to run **fully locally on Linux** (any modern distro; developed and validated on Fedora). Audio is processed on your machine and **never uploaded anywhere**.
 
 ## What BeatForge is not
 
@@ -36,7 +36,7 @@ See [`PRIVACY.md`](PRIVACY.md) for the full policy and the `no-audio-egress` tes
 
 ## Quickstart
 
-> Target: Debian 12+, Python 3.11+.
+> Target: any modern Linux distro, Python 3.11+ (CI on Ubuntu 24.04; maintainer validates on Fedora).
 
 ```bash
 python3 -m venv .venv
