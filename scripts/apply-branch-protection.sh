@@ -1,35 +1,61 @@
 #!/usr/bin/env bash
-# Apply the branch-protection ruleset defined in .github/branch-protection-ruleset.json
-# to the main branch of Zesseth/BeatForge.
+# Applies the repository rulesets defined in .github/ to Zesseth/BeatForge:
+#   - branch-protection-ruleset.json -> "Protect main" (branch)
+#   - tag-protection-ruleset.json    -> "Protect release tags v*" (tag)
+#   - copilot-review-ruleset.json    -> "Automatic Copilot review for main" (branch)
 #
-# Note: GitHub Free tier does not support branch protection or rulesets on PRIVATE
-# repositories. This script will fail with HTTP 403 until the repository is either
-# made public OR the account is upgraded to Pro/Team/Enterprise.
+# Rulesets are only enforced on PUBLIC repositories (or paid plans); on a
+# private Free-tier repo the API rejects with HTTP 403.
 #
-# Once the repository is public (or the plan is upgraded), run:
+# Usage:
 #   ./scripts/apply-branch-protection.sh
 #
 # Requires: gh CLI (logged in with `repo` scope).
+#
+# The tag ruleset lets the repository owner bypass the rules so releases can
+# still be tagged. OWNER_ID defaults to the current owner's user id; override
+# it if the repository is ever transferred:
+#   OWNER_ID=12345 ./scripts/apply-branch-protection.sh
+#
+# If CI job names change in .github/workflows/, update the
+# required_status_checks contexts in .github/branch-protection-ruleset.json
+# to match the check run names, then re-run this script.
 
 set -euo pipefail
 
 REPO="${REPO:-Zesseth/BeatForge}"
-RULESET_FILE="$(dirname "$0")/../.github/branch-protection-ruleset.json"
+OWNER_ID="${OWNER_ID:-13746676}"
+RULESET_DIR="$(dirname "$0")/../.github"
 
-if [ ! -f "$RULESET_FILE" ]; then
-  echo "Ruleset file not found: $RULESET_FILE" >&2
-  exit 1
-fi
+apply_ruleset() {
+  local file="$1"
+  local name="$2"
+  local existing_id payload
 
-# Check if a ruleset with the same name already exists; update if so, otherwise create.
-existing_id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "Protect main") | .id' 2>/dev/null || true)
+  if [ ! -f "$file" ]; then
+    echo "Ruleset file not found: $file" >&2
+    exit 1
+  fi
 
-if [ -n "$existing_id" ]; then
-  echo "Updating existing ruleset $existing_id on $REPO ..."
-  gh api -X PUT "repos/$REPO/rulesets/$existing_id" --input "$RULESET_FILE" --jq '"updated id=\(.id) name=\(.name) enforcement=\(.enforcement)"'
-else
-  echo "Creating new ruleset on $REPO ..."
-  gh api -X POST "repos/$REPO/rulesets" --input "$RULESET_FILE" --jq '"created id=\(.id) name=\(.name) enforcement=\(.enforcement)"'
-fi
+  # Substitute the owner-id placeholder (used by the tag ruleset).
+  payload=$(sed "s/\"__OWNER_ID__\"/$OWNER_ID/g" "$file")
 
-echo "Done. Verify in repo Settings → Rules → Rulesets."
+  # Check if a ruleset with the same name already exists; update if so, otherwise create.
+  existing_id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" 2>/dev/null || true)
+
+  if [ -n "$existing_id" ]; then
+    echo "Updating ruleset '$name' (id $existing_id) on $REPO ..."
+    gh api -X PUT "repos/$REPO/rulesets/$existing_id" --input - \
+      --jq '"updated id=\(.id) name=\(.name) enforcement=\(.enforcement)"' <<< "$payload"
+  else
+    echo "Creating ruleset '$name' on $REPO ..."
+    gh api -X POST "repos/$REPO/rulesets" --input - \
+      --jq '"created id=\(.id) name=\(.name) enforcement=\(.enforcement)"' <<< "$payload"
+  fi
+}
+
+apply_ruleset "$RULESET_DIR/branch-protection-ruleset.json" "Protect main"
+apply_ruleset "$RULESET_DIR/tag-protection-ruleset.json" "Protect release tags v*"
+apply_ruleset "$RULESET_DIR/copilot-review-ruleset.json" "Automatic Copilot review for main"
+
+echo "Done. Verify in repo Settings -> Rules -> Rulesets."
