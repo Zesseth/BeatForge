@@ -244,8 +244,18 @@ def generate_aligned_events(
     fill_bars = _fill_bar_indices(spec, total_bars, chorus_bars)
 
     events: list[DrumEvent] = []
+
+    def _hit(tick: int, note: int, velocity: int, bar_end: int) -> DrumEvent:
+        # Cap note-offs at the bar boundary so low-PPQ exports keep the
+        # promised whole-bar length instead of ringing past end_tick
+        # (review, PR #50).
+        return DrumEvent(
+            tick, note, velocity=velocity, duration_ticks=max(1, min(30, bar_end - tick))
+        )
+
     for bar in range(total_bars):
         bar_origin = grid_origin + bar * bar_ticks
+        bar_end = bar_origin + bar_ticks
         is_chorus = bar in chorus_bars
         is_fill = bar in fill_bars
 
@@ -255,27 +265,27 @@ def generate_aligned_events(
             tick = bar_origin + _round_half_up(slot * beat_ticks / subdivisions)
             if slot in kick_slots:
                 vel = max(1, min(127, 108 + rng.randint(-5, 5)))
-                events.append(DrumEvent(tick, GM_KICK, velocity=vel))
+                events.append(_hit(tick, GM_KICK, vel, bar_end))
             if slot in snare_slots:
                 base_v = 115 if is_chorus else 105
                 vel = max(1, min(127, base_v + rng.randint(-5, 5)))
-                events.append(DrumEvent(tick, GM_SNARE, velocity=vel))
+                events.append(_hit(tick, GM_SNARE, vel, bar_end))
             hat_vel = max(1, min(127, 80 + rng.randint(-3, 3)))
-            events.append(DrumEvent(tick, GM_CLOSED_HAT, velocity=hat_vel))
+            events.append(_hit(tick, GM_CLOSED_HAT, hat_vel, bar_end))
 
         if is_chorus and bar % 2 == 0:
-            events.append(DrumEvent(bar_origin, GM_RIDE, velocity=90))
+            events.append(_hit(bar_origin, GM_RIDE, 90, bar_end))
 
         if is_fill:
             # Fill hits land on the selected subdivision grid and stay inside
             # the final beat (review, PR #50); extra toms cycle across the
             # available slots when the grid is coarser than the fill.
             fill_origin = bar_origin + (beats_per_bar - 1) * beat_ticks
-            events.append(DrumEvent(fill_origin, GM_CRASH, velocity=110))
+            events.append(_hit(fill_origin, GM_CRASH, 110, bar_end))
             for i, drum in enumerate((GM_TOM_HI, GM_TOM_MID, GM_TOM_LO, GM_TOM_LO)):
                 slot = i % subdivisions
                 tick = fill_origin + _round_half_up(slot * beat_ticks / subdivisions)
-                events.append(DrumEvent(tick, drum, velocity=100))
+                events.append(_hit(tick, drum, 100, bar_end))
 
     return events
 

@@ -458,3 +458,48 @@ def test_fixed_budget_excludes_pre_first_beat_offset() -> None:
     end_s = end / ticks_per_second
     assert end_s <= 8.5, f"aligned end {end_s}s exceeds the 8.5 s source"
     assert abs(end_s - 5.0) < 1e-6, f"expected end at 5.0 s (1 s offset + one 4 s bar), got {end_s}"
+
+
+def test_note_offs_capped_at_bar_boundary(tmp_path: Path) -> None:
+    # Review PR #50: with ppq=25 the last 16th hit starts at tick 194 and the
+    # default 30-tick duration would ring past the 200-tick bar end.
+    from beatforge.gen.aligned import aligned_end_tick
+
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    spec = StyleSpec(genre="rock", hats="16th", fills="none")
+    events = generate_aligned_events(analysis, spec, seed=1, ppq=25)
+    end_tick = aligned_end_tick(analysis, spec, ppq=25)
+    assert end_tick == 200
+    out = _write_midi(events, tmp_path / "capped.mid", bpm=120.0, ppq=25, end_tick=end_tick)
+    mid = mido.MidiFile(str(out))
+    total = sum(m.time for m in mid.tracks[0])
+    assert total == end_tick, f"track length {total} exceeds end_tick {end_tick}"
+
+
+def test_out_of_range_tempo_clamped_consistently(click_wav: Path, tmp_path: Path) -> None:
+    # Review PR #50: an analysed tempo outside 20..400 must be clamped before
+    # generation so the tick mapping and the written tempo agree.
+    import json as _json
+
+    from typer.testing import CliRunner
+
+    from beatforge.cli.main import app
+
+    analysis = _synthetic_analysis(bars=2, bpm=10.0, first_beat_s=0.5)
+    analysis_path = tmp_path / "slow.json"
+    analysis_path.write_text(_json.dumps(analysis.model_dump()), encoding="utf-8")
+    out = tmp_path / "clamped.mid"
+    result = CliRunner().invoke(
+        app,
+        ["generate", "--analysis", str(analysis_path), "--prompt", "rock", "--out", str(out)],
+    )
+    assert result.exit_code == 0, result.output
+    mid = mido.MidiFile(str(out))
+    tempos = [m.tempo for m in mid.tracks[0] if m.type == "set_tempo"]
+    assert abs(mido.tempo2bpm(tempos[0]) - 20.0) < 0.01, "writer must use the clamped tempo"
+    # Events must be mapped at the same clamped tempo: first beat at 0.5 s
+    # -> round(0.5 * 20/60 * 480) = 80 ticks (not 40 at the unclamped 10 BPM).
+    from beatforge.gen.aligned import generate_aligned_events as gen
+
+    events = gen(analysis, StyleSpec(genre="rock"), seed=7, tempo_bpm=20.0)
+    assert min(ev.start_tick for ev in events) == 80

@@ -278,20 +278,22 @@ def generate(
         else:
             effective_bpm = float(analysed.tempo_bpm)
 
-    events = generate_aligned_events(analysed, spec, seed=seed, ppq=ppq, tempo_bpm=effective_bpm)
-    end_tick = aligned_end_tick(analysed, spec, tempo_bpm=effective_bpm, ppq=ppq)
+    # Clamp once, before generation, so the seconds-to-ticks conversion and
+    # the written tempo meta always use the same tempo (review, PR #50).
+    playback_bpm = max(20.0, min(400.0, effective_bpm))
+    events = generate_aligned_events(analysed, spec, seed=seed, ppq=ppq, tempo_bpm=playback_bpm)
+    end_tick = aligned_end_tick(analysed, spec, tempo_bpm=playback_bpm, ppq=ppq)
     ts_num, ts_den = analysed.time_signature.split("/", 1)
-    writer_bpm = max(20.0, min(400.0, effective_bpm))
     path = write_drum_midi(
         events,
         out,
-        bpm=writer_bpm,
+        bpm=playback_bpm,
         time_signature=(int(ts_num), int(ts_den)),
         ppq=ppq,
         end_tick=end_tick,
     )
     typer.echo(
-        f"wrote {path} ({len(events)} note events) bpm={round(writer_bpm, 2)} "
+        f"wrote {path} ({len(events)} note events) bpm={round(playback_bpm, 2)} "
         f"bars={len(analysed.bars)} audio_aligned=True"
     )
 
