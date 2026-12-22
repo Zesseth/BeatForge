@@ -183,7 +183,12 @@ def generate(
 
     from beatforge.audio.analyze import Analysis, analysis_to_json
     from beatforge.audio.groove import analyze_groove, groove_to_json
-    from beatforge.gen.aligned import generate_aligned_events, load_analysis, load_groove
+    from beatforge.gen.aligned import (
+        aligned_end_tick,
+        generate_aligned_events,
+        load_analysis,
+        load_groove,
+    )
 
     def _coerce_analysis(obj: Analysis) -> Analysis:
         """Narrow a Groove (subclass) or Analysis to Analysis for aligned generation."""
@@ -208,7 +213,9 @@ def generate(
         spec = StyleSpec(**payload)
 
     if not audio_sources:
-        effective_bpm = bpm if bpm is not None else (spec.bpm if spec.bpm is not None else 120)
+        effective_bpm: float = float(
+            bpm if bpm is not None else (spec.bpm if spec.bpm is not None else 120)
+        )
         events = generate_from_stylespec(spec, bars=bars, seed=seed, ppq=ppq)
         path = write_drum_midi(events, out, bpm=effective_bpm, ppq=ppq)
         typer.echo(
@@ -247,26 +254,44 @@ def generate(
     analysed = _coerce_analysis(analysed)
     if tempo_mode not in ("follow", "fixed"):
         raise typer.BadParameter(f"unknown --tempo-mode {tempo_mode!r}; use 'follow' or 'fixed'")
+    # Playback tempo (review, PR #50): follow keeps the analysed tempo
+    # fractional so the tick mapping and the written tempo meta agree;
+    # fixed uses --bpm/--bpm-override/spec. --bpm-override also applies to
+    # loaded --analysis/--groove inputs, where it previously was ignored.
     if tempo_mode == "fixed":
-        effective_bpm = bpm if bpm is not None else (spec.bpm if spec.bpm is not None else 120)
+        effective_bpm = float(
+            bpm
+            if bpm is not None
+            else (
+                bpm_override
+                if bpm_override is not None
+                else (spec.bpm if spec.bpm is not None else 120)
+            )
+        )
     else:
         if bpm is not None:
             raise typer.BadParameter(
                 "--bpm conflicts with --tempo-mode follow; use --tempo-mode fixed"
             )
-        effective_bpm = round(analysed.tempo_bpm)
+        if bpm_override is not None and audio is None:
+            effective_bpm = float(bpm_override)
+        else:
+            effective_bpm = float(analysed.tempo_bpm)
 
-    events = generate_aligned_events(analysed, spec, seed=seed, ppq=ppq)
+    events = generate_aligned_events(analysed, spec, seed=seed, ppq=ppq, tempo_bpm=effective_bpm)
+    end_tick = aligned_end_tick(analysed, spec, tempo_bpm=effective_bpm, ppq=ppq)
     ts_num, ts_den = analysed.time_signature.split("/", 1)
+    writer_bpm = max(20.0, min(400.0, effective_bpm))
     path = write_drum_midi(
         events,
         out,
-        bpm=int(max(20, min(400, effective_bpm))),
+        bpm=writer_bpm,
         time_signature=(int(ts_num), int(ts_den)),
         ppq=ppq,
+        end_tick=end_tick,
     )
     typer.echo(
-        f"wrote {path} ({len(events)} note events) bpm={int(max(20, min(400, effective_bpm)))} "
+        f"wrote {path} ({len(events)} note events) bpm={round(writer_bpm, 2)} "
         f"bars={len(analysed.bars)} audio_aligned=True"
     )
 

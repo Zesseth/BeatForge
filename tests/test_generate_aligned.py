@@ -29,10 +29,10 @@ def click_wav(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def _write_midi(events, out: Path, bpm: float, ppq: int = 480) -> Path:
+def _write_midi(events, out: Path, bpm: float, ppq: int = 480, end_tick: int | None = None) -> Path:
     from beatforge.midi.writer import write_drum_midi
 
-    return write_drum_midi(events, out, bpm=bpm, ppq=ppq)
+    return write_drum_midi(events, out, bpm=bpm, ppq=ppq, end_tick=end_tick)
 
 
 def test_output_tempo_matches_audio(click_wav: Path, tmp_path: Path) -> None:
@@ -217,9 +217,11 @@ def _synthetic_analysis(
         Bar(index=i, start_s=beats[i * beats_per_bar], end_s=beats[(i + 1) * beats_per_bar])
         for i in range(bars)
     ]
+    # Duration consistent with the bar grid so tempo-budget logic has real input
+    duration_s = round(first_beat_s + bars * beats_per_bar * beat_period, 6)
     return Analysis(
         schema_version="1.0",
-        source=SourceInfo(sha256="0" * 64, duration_s=30.0, sr=22050),
+        source=SourceInfo(sha256="0" * 64, duration_s=duration_s, sr=22050),
         tempo_bpm=bpm,
         tempo_confidence=1.0,
         time_signature=time_signature,
@@ -251,15 +253,25 @@ def test_events_follow_analysed_downbeat_offset() -> None:
 
 
 def test_fills_policies_differ() -> None:
+    from beatforge.midi import GM_CRASH
+
     analysis = _synthetic_analysis(bars=4)
     specs = {
         mode: StyleSpec(genre="rock", fills=mode)  # type: ignore[arg-type]
         for mode in ("none", "fewer", "default", "before_chorus")
     }
+    # Compare crash-note ticks: fills stack on existing grid slots since the
+    # PR #50 grid fix, so comparing all event ticks no longer distinguishes
+    # policies.
     crash_sets = {
-        mode: {ev.start_tick for ev in generate_aligned_events(analysis, s, seed=1)}
+        mode: {
+            ev.start_tick
+            for ev in generate_aligned_events(analysis, s, seed=1)
+            if ev.note == GM_CRASH
+        }
         for mode, s in specs.items()
     }
+    assert crash_sets["none"] == set(), "fills=none must not emit crash hits"
     assert crash_sets["none"] != crash_sets["fewer"]
     assert crash_sets["fewer"] != crash_sets["default"]
 
@@ -330,3 +342,101 @@ def test_cli_cache_analysis_is_valid_analysis(click_wav: Path, tmp_path: Path) -
     assert "onsets_s" not in payload
     loaded = load_analysis(cached)
     assert loaded.tempo_bpm > 0
+
+
+# ---------------------------------------------------------------
+# PR #50 review regressions
+# ---------------------------------------------------------------
+
+
+def test_fractional_bpm_preserved_through_writer(tmp_path: Path) -> None:
+    analysis = _synthetic_analysis(bars=2, bpm=120.5)
+    events = generate_aligned_events(analysis, StyleSpec(genre="rock"), seed=1, tempo_bpm=120.5)
+    out = _write_midi(events, tmp_path / "frac.mid", bpm=120.5)
+    mid = mido.MidiFile(str(out))
+    tempos = [m.tempo for m in mid.tracks[0] if m.type == "set_tempo"]
+    file_bpm = mido.tempo2bpm(tempos[0])
+    assert abs(file_bpm - 120.5) < 0.01, f"fractional bpm lost: file bpm {file_bpm}"
+
+
+def test_explicit_tempo_recomputes_bar_budget() -> None:
+    # 4 bars at 120 BPM = 8 s; at a fixed 60 BPM only 2 bars fit the duration
+    analysis = _synthetic_analysis(bars=4, bpm=120.0)
+    events = generate_aligned_events(
+        analysis, StyleSpec(genre="rock", fills="none"), seed=1, tempo_bpm=60.0
+    )
+    bar_ticks = 4 * 480
+    assert events, "expected events"
+    assert max(ev.start_tick for ev in events) < 2 * bar_ticks, (
+        "fixed 60 BPM must fit only 2 bars into the 8 s source"
+    )
+    assert any(ev.start_tick >= bar_ticks for ev in events), "second bar should still be generated"
+
+
+def test_end_tick_pads_track_to_bar_boundary(tmp_path: Path) -> None:
+    from beatforge.gen.aligned import aligned_end_tick
+
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    spec = StyleSpec(genre="rock", fills="none")
+    events = generate_aligned_events(analysis, spec, seed=1)
+    end_tick = aligned_end_tick(analysis, spec)
+    assert end_tick == 2 * 4 * 480
+    out = _write_midi(events, tmp_path / "padded.mid", bpm=120.0, end_tick=end_tick)
+    mid = mido.MidiFile(str(out))
+    total = sum(m.time for m in mid.tracks[0])
+    assert total == end_tick, f"track length {total} != end_tick {end_tick}"
+
+
+def test_low_ppq_preserves_bar_length() -> None:
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    events = generate_aligned_events(
+        analysis, StyleSpec(genre="rock", hats="16th", fills="none"), seed=1, ppq=25
+    )
+    ticks = {ev.start_tick for ev in events}
+    assert 100 in ticks, f"bar 2 downbeat should land on tick 100 (4*25), got {sorted(ticks)[:8]}"
+    assert max(ticks) < 200, "two bars at ppq=25 must span exactly 200 ticks"
+
+
+def test_fills_land_on_selected_grid() -> None:
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    events = generate_aligned_events(
+        analysis, StyleSpec(genre="rock", hats="8th", fills="fewer"), seed=1, ppq=480
+    )
+    off_grid = [ev.start_tick for ev in events if ev.start_tick % 240 != 0]
+    assert not off_grid, f"events off the 8th grid: {off_grid}"
+
+
+def test_cli_bpm_override_applies_to_analysis_file(click_wav: Path, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from beatforge.cli.main import app
+
+    analysis_path = tmp_path / "analysis.json"
+    result = runner_invoke_analyze(click_wav, analysis_path)
+    assert result.exit_code == 0, result.output
+
+    out = tmp_path / "override.mid"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "generate",
+            "--analysis",
+            str(analysis_path),
+            "--prompt",
+            "rock",
+            "--bpm-override",
+            "90",
+            "--seed",
+            "42",
+            "--out",
+            str(out),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    mid = mido.MidiFile(str(out))
+    tempos = [m.tempo for m in mid.tracks[0] if m.type == "set_tempo"]
+    file_bpm = mido.tempo2bpm(tempos[0])
+    assert abs(file_bpm - 90.0) / 90.0 <= 0.02, (
+        f"--bpm-override ignored for --analysis: bpm {file_bpm}"
+    )
