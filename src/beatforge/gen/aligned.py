@@ -146,11 +146,20 @@ def _grid_params(
         raise ValueError(f"tempo_bpm must be positive: {playback_bpm}")
 
     follows_analysis = tempo_bpm is None or abs(tempo_bpm - analysis.tempo_bpm) < 1e-9
+    first_beat_s = (
+        analysis.beats_s[0]
+        if analysis.beats_s
+        else (analysis.bars[0].start_s if analysis.bars else 0.0)
+    )
     if follows_analysis:
         total_bars = len(analysis.bars) if max_bars is None else min(max_bars, len(analysis.bars))
     else:
-        duration_s = analysis.source.duration_s
-        bars_at_tempo = int(duration_s * playback_bpm / 60.0 / beats_per_bar)
+        # The grid starts at the first analysed beat, so only the span from
+        # that beat to the source end can hold complete bars — counting the
+        # pre-first-beat offset here would let the aligned end exceed the
+        # audio duration (review, PR #50).
+        grid_span_s = max(0.0, analysis.source.duration_s - first_beat_s)
+        bars_at_tempo = int(grid_span_s * playback_bpm / 60.0 / beats_per_bar)
         total_bars = bars_at_tempo if max_bars is None else min(max_bars, bars_at_tempo)
     if total_bars <= 0:
         raise ValueError("analysis contains no complete bar; nothing to align against")
@@ -171,7 +180,6 @@ def _grid_params(
     bar_ticks = beats_per_bar * beat_ticks
 
     ticks_per_second = playback_bpm / 60.0 * ppq
-    first_beat_s = analysis.beats_s[0] if analysis.beats_s else analysis.bars[0].start_s
     grid_origin = _round_half_up(first_beat_s * ticks_per_second)
 
     return playback_bpm, beats_per_bar, subdivisions, total_bars, grid_origin, bar_ticks, beat_ticks

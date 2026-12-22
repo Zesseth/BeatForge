@@ -440,3 +440,21 @@ def test_cli_bpm_override_applies_to_analysis_file(click_wav: Path, tmp_path: Pa
     assert abs(file_bpm - 90.0) / 90.0 <= 0.02, (
         f"--bpm-override ignored for --analysis: bpm {file_bpm}"
     )
+
+
+def test_fixed_budget_excludes_pre_first_beat_offset() -> None:
+    # Review PR #50: an 8.5 s source whose first beat starts at 1.0 s has only
+    # 7.5 s of grid span, so fixed 60 BPM fits ONE 4-second bar, ending at
+    # 5.0 s — the aligned end must not exceed the source duration.
+    from beatforge.gen.aligned import aligned_end_tick
+
+    analysis = _synthetic_analysis(bars=4, bpm=120.0, first_beat_s=1.0)
+    analysis.source.duration_s = 8.5
+    spec = StyleSpec(genre="rock", fills="none")
+    events = generate_aligned_events(analysis, spec, seed=1, tempo_bpm=60.0)
+    assert events, "expected events"
+    end = aligned_end_tick(analysis, spec, tempo_bpm=60.0)
+    ticks_per_second = 60.0 / 60.0 * 480
+    end_s = end / ticks_per_second
+    assert end_s <= 8.5, f"aligned end {end_s}s exceeds the 8.5 s source"
+    assert abs(end_s - 5.0) < 1e-6, f"expected end at 5.0 s (1 s offset + one 4 s bar), got {end_s}"
