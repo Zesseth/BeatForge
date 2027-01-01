@@ -64,8 +64,17 @@ def _hats_subdivision(spec: StyleSpec) -> int:
 
 
 def _kick_slots(spec: StyleSpec, beats_per_bar: int, subdivisions: int) -> set[int]:
-    """Kick on beats 1 and 3 (scaled to the subdivision grid)."""
-    beats = {0, 2} if beats_per_bar >= 4 else {0}
+    """Kick slots honouring genre and kick_density, scaled to the grid.
+
+    Genre mapping mirrors the styled generator (review, PR #50): punk/metal
+    play all beats, funk plays 1 & 3 & 4, everything else plays 1 & 3.
+    """
+    if spec.genre in ("punk", "metal"):
+        beats = set(range(beats_per_bar))
+    elif spec.genre == "funk":
+        beats = {b for b in (0, 2, 3) if b < beats_per_bar}
+    else:
+        beats = {0, 2} if beats_per_bar >= 4 else {0}
     if spec.kick_density == "more":
         beats = set(range(beats_per_bar))
     elif spec.kick_density == "less":
@@ -74,14 +83,19 @@ def _kick_slots(spec: StyleSpec, beats_per_bar: int, subdivisions: int) -> set[i
 
 
 def _snare_slots(spec: StyleSpec, beats_per_bar: int, subdivisions: int) -> set[int]:
-    """Backbeat snares (beats 2 and 4 by default), scaled to the grid."""
-    if beats_per_bar >= 4:
-        if spec.backbeat == "2":
-            beats = {1}
-        elif spec.backbeat == "4":
-            beats = {3}
-        else:
-            beats = {1, 3}
+    """Backbeat snares, scaled to the grid.
+
+    Honors ``spec.backbeat`` for any meter (review, PR #50): previously
+    meters with fewer than 4 beats ignored the backbeat spec entirely and
+    always placed the snare on the last beat, so ``backbeat="2"`` in 3/4
+    incorrectly landed on beat 3.
+    """
+    if spec.backbeat == "2":
+        beats = {1} if beats_per_bar >= 2 else {0}
+    elif spec.backbeat == "4":
+        beats = {3} if beats_per_bar >= 4 else {beats_per_bar - 1}
+    elif beats_per_bar >= 4:
+        beats = {1, 3}
     else:
         beats = {beats_per_bar - 1}
     return {b * subdivisions for b in beats}
@@ -205,6 +219,27 @@ def aligned_end_tick(
     return grid_origin + total_bars * bar_ticks
 
 
+def _cap_same_pitch_overlaps(events: list[DrumEvent]) -> list[DrumEvent]:
+    """Cap each note's duration at the next same-pitch onset.
+
+    At low PPQ (e.g. ppq=24 with 16th hats, ~6 ticks per slot) the default
+    30-tick duration lets a note ring into the next same-pitch onset,
+    producing overlapping same-pitch notes that some samplers retrigger
+    poorly (review, PR #50). Event order is preserved for determinism.
+    """
+    result = list(events)
+    next_onset: dict[int, int] = {}
+    for i in range(len(events) - 1, -1, -1):
+        ev = events[i]
+        if ev.note in next_onset:
+            gap = next_onset[ev.note] - ev.start_tick
+            if 0 < gap < ev.duration_ticks:
+                result[i] = DrumEvent(ev.start_tick, ev.note, ev.velocity, gap)
+        if ev.note not in next_onset or ev.start_tick < next_onset[ev.note]:
+            next_onset[ev.note] = ev.start_tick
+    return result
+
+
 def generate_aligned_events(
     analysis: Analysis,
     spec: StyleSpec,
@@ -223,6 +258,11 @@ def generate_aligned_events(
     playback tempo used for the seconds-to-ticks conversion and, when it
     differs from the analysed tempo, recomputes the bar budget from the
     source duration (fixed tempo mode).
+
+    StyleSpec fields honoured: ``hats``, ``kick_density``, ``backbeat``,
+    ``fills``, ``genre`` (kick pattern), ``ghost_notes`` (snare ghosts).
+    Note durations are capped at the next same-pitch onset so low-PPQ
+    exports never produce overlapping same-pitch notes.
 
     Raises ``ValueError`` when the analysis contains no complete bar.
     """
@@ -270,6 +310,13 @@ def generate_aligned_events(
                 base_v = 115 if is_chorus else 105
                 vel = max(1, min(127, base_v + rng.randint(-5, 5)))
                 events.append(_hit(tick, GM_SNARE, vel, bar_end))
+                if spec.ghost_notes:
+                    # Ghost note halfway to the next beat, mirroring the
+                    # styled generator (review, PR #50).
+                    ghost_tick = tick + beat_ticks // 2
+                    if ghost_tick < bar_end:
+                        ghost_vel = max(1, min(127, 45 + rng.randint(-2, 2)))
+                        events.append(_hit(ghost_tick, GM_SNARE, ghost_vel, bar_end))
             hat_vel = max(1, min(127, 80 + rng.randint(-3, 3)))
             events.append(_hit(tick, GM_CLOSED_HAT, hat_vel, bar_end))
 
@@ -287,7 +334,7 @@ def generate_aligned_events(
                 tick = fill_origin + _round_half_up(slot * beat_ticks / subdivisions)
                 events.append(_hit(tick, drum, 100, bar_end))
 
-    return events
+    return _cap_same_pitch_overlaps(events)
 
 
 def bars_from_duration(analysis: Analysis) -> int:

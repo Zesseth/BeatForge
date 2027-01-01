@@ -503,3 +503,133 @@ def test_out_of_range_tempo_clamped_consistently(click_wav: Path, tmp_path: Path
 
     events = gen(analysis, StyleSpec(genre="rock"), seed=7, tempo_bpm=20.0)
     assert min(ev.start_tick for ev in events) == 80
+
+
+# ---------------------------------------------------------------
+# PR #50 review round 4 — genre/ghost_notes, bar cap, backbeat,
+# same-pitch overlap
+# ---------------------------------------------------------------
+
+
+def test_genre_changes_kick_pattern() -> None:
+    # Review PR #50: aligned generator must honour spec.genre for kick
+    # placement, mirroring the styled generator.
+    from beatforge.midi import GM_KICK
+
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    rock = generate_aligned_events(analysis, StyleSpec(genre="rock", fills="none"), seed=1, ppq=480)
+    punk = generate_aligned_events(analysis, StyleSpec(genre="punk", fills="none"), seed=1, ppq=480)
+    rock_kicks = {ev.start_tick for ev in rock if ev.note == GM_KICK}
+    punk_kicks = {ev.start_tick for ev in punk if ev.note == GM_KICK}
+    # Rock: kicks on beats 1 & 3 only. Punk: kicks on all 4 beats.
+    assert len(punk_kicks) > len(rock_kicks), (
+        f"punk should have more kicks than rock: {len(punk_kicks)} vs {len(rock_kicks)}"
+    )
+
+
+def test_ghost_notes_add_snare_ghosts() -> None:
+    # Review PR #50: spec.ghost_notes must produce low-velocity snare
+    # ghosts halfway between backbeat hits.
+    from beatforge.midi import GM_SNARE
+
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    no_ghost = generate_aligned_events(
+        analysis, StyleSpec(genre="rock", fills="none", ghost_notes=False), seed=1, ppq=480
+    )
+    with_ghost = generate_aligned_events(
+        analysis, StyleSpec(genre="rock", fills="none", ghost_notes=True), seed=1, ppq=480
+    )
+    snares_no = [ev for ev in no_ghost if ev.note == GM_SNARE]
+    snares_yes = [ev for ev in with_ghost if ev.note == GM_SNARE]
+    assert len(snares_yes) > len(snares_no), "ghost_notes must add extra snare hits"
+    ghost_velocities = [ev.velocity for ev in snares_yes if ev.velocity < 60]
+    assert ghost_velocities, "ghost notes must be low-velocity (< 60)"
+
+
+def test_backbeat_2_in_3_4_lands_on_beat_2() -> None:
+    # Review PR #50: backbeat="2" in 3/4 must place the snare on beat 2
+    # (index 1), not on the last beat (index 2).
+    from beatforge.midi import GM_SNARE
+
+    analysis = _synthetic_analysis(bars=2, bpm=120.0, time_signature="3/4")
+    events = generate_aligned_events(
+        analysis,
+        StyleSpec(genre="rock", backbeat="2", fills="none", hats="8th"),
+        seed=1,
+        ppq=480,
+    )
+    snare_ticks = sorted({ev.start_tick for ev in events if ev.note == GM_SNARE})
+    # 3/4 bar = 3 * 480 = 1440 ticks. Beat 2 (index 1) = tick 480 within bar.
+    # Bar 0 snare at 480, bar 1 snare at 1440 + 480 = 1920.
+    assert 480 in snare_ticks, f"snare should be on beat 2 (tick 480), got {snare_ticks}"
+    assert 1920 in snare_ticks, f"bar 2 snare should be at 1920, got {snare_ticks}"
+    assert 960 not in snare_ticks, "snare must NOT be on beat 3 (tick 960) for backbeat=2"
+
+
+def test_cli_bars_caps_audio_aligned_output(click_wav: Path, tmp_path: Path) -> None:
+    # Review PR #50: --bars was silently ignored on the audio path.
+    from typer.testing import CliRunner
+
+    from beatforge.cli.main import app
+
+    # 8-second click at 120 BPM = 4 bars of 4/4
+    analysis_path = tmp_path / "analysis.json"
+    result = runner_invoke_analyze(click_wav, analysis_path)
+    assert result.exit_code == 0, result.output
+
+    def _generate(extra_args: list[str], out_name: str) -> float:
+        out = tmp_path / out_name
+        result = CliRunner().invoke(
+            app,
+            [
+                "generate",
+                "--analysis",
+                str(analysis_path),
+                "--prompt",
+                "rock",
+                "--seed",
+                "42",
+                "--out",
+                str(out),
+                *extra_args,
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        mid = mido.MidiFile(str(out))
+        return sum(m.time for m in mid.tracks[0])
+
+    full_ticks = _generate([], "full.mid")
+    capped_ticks = _generate(["--bars", "2"], "capped.mid")
+    assert capped_ticks < full_ticks, (
+        f"--bars 2 must produce shorter output than uncapped: {capped_ticks} vs {full_ticks}"
+    )
+    # The cap must be roughly half (2 of 4 bars), allowing for grid origin offset
+    ppq = mido.MidiFile(str(tmp_path / "capped.mid")).ticks_per_beat
+    bar_ticks = 4 * ppq
+    capped_bars = capped_ticks / bar_ticks
+    assert capped_bars < 3.0, f"--bars 2 should cap near 2 bars, got {capped_bars}"
+
+
+def test_no_same_pitch_overlap_at_low_ppq() -> None:
+    # Review PR #50: at ppq=24 with 16th hats (~6 ticks/slot), the default
+    # 30-tick duration must be capped so no note rings into the next
+    # same-pitch onset.
+    analysis = _synthetic_analysis(bars=2, bpm=120.0)
+    events = generate_aligned_events(
+        analysis,
+        StyleSpec(genre="rock", hats="16th", fills="none"),
+        seed=1,
+        ppq=24,
+    )
+    sorted_events = sorted(events, key=lambda e: (e.note, e.start_tick))
+    for i, ev in enumerate(sorted_events):
+        off_tick = ev.start_tick + ev.duration_ticks
+        for j in range(i + 1, len(sorted_events)):
+            nxt = sorted_events[j]
+            if nxt.note != ev.note:
+                break
+            assert off_tick <= nxt.start_tick, (
+                f"note {ev.note} at tick {ev.start_tick} rings to {off_tick}, "
+                f"overlapping next onset at {nxt.start_tick}"
+            )
+            break

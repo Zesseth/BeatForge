@@ -169,7 +169,15 @@ def generate(
     tempo_mode: str = typer.Option(
         "follow", "--tempo-mode", help="follow (audio tempo) or fixed (ignore analysed tempo)."
     ),
-    bars: int = typer.Option(96, "--bars", min=1),
+    bars: int | None = typer.Option(
+        None,
+        "--bars",
+        min=1,
+        help=(
+            "Number of bars. Non-audio default: 96. Audio-aligned: caps the "
+            "analysed bar count (default: no cap, full audio length)."
+        ),
+    ),
     bpm: int | None = typer.Option(None, "--bpm", min=20, max=400),
     bpm_override: float | None = typer.Option(
         None, "--bpm-override", min=20, max=400, help="Force tempo estimation to this BPM."
@@ -216,7 +224,9 @@ def generate(
         effective_bpm: float = float(
             bpm if bpm is not None else (spec.bpm if spec.bpm is not None else 120)
         )
-        events = generate_from_stylespec(spec, bars=bars, seed=seed, ppq=ppq)
+        events = generate_from_stylespec(
+            spec, bars=bars if bars is not None else 96, seed=seed, ppq=ppq
+        )
         path = write_drum_midi(events, out, bpm=effective_bpm, ppq=ppq)
         typer.echo(
             f"wrote {path} ({len(events)} note events) bpm={effective_bpm} spec={spec.model_dump()}"
@@ -281,8 +291,12 @@ def generate(
     # Clamp once, before generation, so the seconds-to-ticks conversion and
     # the written tempo meta always use the same tempo (review, PR #50).
     playback_bpm = max(20.0, min(400.0, effective_bpm))
-    events = generate_aligned_events(analysed, spec, seed=seed, ppq=ppq, tempo_bpm=playback_bpm)
-    end_tick = aligned_end_tick(analysed, spec, tempo_bpm=playback_bpm, ppq=ppq)
+    # --bars caps the analysed bar count in audio-aligned mode (review,
+    # PR #50: previously --bars was silently ignored on the audio path).
+    events = generate_aligned_events(
+        analysed, spec, seed=seed, ppq=ppq, max_bars=bars, tempo_bpm=playback_bpm
+    )
+    end_tick = aligned_end_tick(analysed, spec, tempo_bpm=playback_bpm, ppq=ppq, max_bars=bars)
     ts_num, ts_den = analysed.time_signature.split("/", 1)
     path = write_drum_midi(
         events,
