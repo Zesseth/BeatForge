@@ -8,7 +8,7 @@ If you only read one section, read **§ 1 Non-negotiables**. Violating any item 
 
 ## 0. What this project is
 
-BeatForge is a **privacy-first, Debian-first CLI tool** that produces **REAPER-importable drum MIDI** from:
+BeatForge is a **privacy-first, Linux-first CLI tool** that produces **REAPER-importable drum MIDI** from:
 
 - text prompts (e.g. *"punk 180bpm, snare on 2&4, fills before chorus"*), and/or
 - a local audio file (bass, guitar, or rough mix), and/or
@@ -117,16 +117,22 @@ examples/
   02_prompt_only.sh
   03_audio_aligned.sh
   04_edit_hybrid.sh
-.github/workflows/
-  ci.yml
-  privacy.yml
+.github/
+  branch-protection-ruleset.json  # "Protect main" ruleset (branch)
+  tag-protection-ruleset.json     # "Protect release tags v*" ruleset (tag)
+  copilot-review-ruleset.json     # "Automatic Copilot review for main" ruleset
+  workflows/
+    ci.yml
+    privacy.yml
+scripts/
+  apply-branch-protection.sh      # applies all three rulesets (requires gh CLI)
 ```
 
 ---
 
 ## 4. Standard tooling baseline
 
-- Python 3.11 (Debian 12+ / Ubuntu 24.04 target).
+- Python 3.11 (any modern Linux distro; CI runs on Ubuntu 24.04, maintainer validates on Fedora).
 - Virtualenv at `.venv`.
 - `pyproject.toml` is the source of truth; pin major versions of `librosa`, `mido`/`pretty_midi`, and any ML libs exactly.
 - Linters: `ruff check .` + `ruff format --check .`.
@@ -143,6 +149,8 @@ Pre-merge checklist for every PR:
 5. `pytest -m no_network`
 6. `python tools/static_no_audio_egress.py`
 7. (M0.4 onward) `pytest tests/privacy -q`
+8. For code changes, run the full local check on Linux; documentation-only changes may mark this `N/A`. Record your OS (`cat /etc/os-release`), `python --version`, and the results in the PR. Any Linux distro is fine for the contributor check — the maintainer validates on Fedora before merge, and changes that fail on Fedora are not merged.
+9. For changes that produce or modify `.mid` artifacts, run `drumgen validate-midi`, import the output into REAPER on Linux, and verify GM drum notes, channel 10, tempo, and time signature. Record the REAPER version and result in the PR.
 
 ---
 
@@ -155,7 +163,7 @@ Pre-merge checklist for every PR:
 - **`time.time()` and `random.random()` are forbidden in generation paths.** Use a passed-in `np.random.Generator` or `random.Random(seed)` instance. Anything else breaks determinism.
 - **Do not commit audio fixtures.** Test fixtures must be synthesised at test time (e.g. a 2-second click track via `numpy` + `soundfile`) so the repo stays small and free of copyright concerns. See `tests/audio/make_fixture.py` for the pattern (introduced in M2.1).
 - **REAPER channel routing.** Generated MIDI must use channel 10. REAPER routes channel 10 to whatever sampler the user maps. Do not assume any specific sampler.
-- **Linux is the runtime target.** Development on Windows or macOS is fine, but CI runs on Ubuntu and the runtime must work on Debian 12+. Avoid path-separator and shell-specific assumptions.
+- **Linux is the runtime target.** Development on Windows or macOS is fine, but CI runs on Ubuntu and the runtime must work on any modern Linux distro (the maintainer validates on Fedora). Avoid path-separator and shell-specific assumptions.
 
 ---
 
@@ -198,44 +206,39 @@ If an issue is ambiguous, comment on it describing the ambiguity and your propos
 
 ---
 
-## 9. Going-public checklist (forward-looking)
+## 9. Repository protection (GitHub rulesets)
 
-This repo is currently **private on the GitHub Free tier**, which means **branch protection and rulesets are not enforced by GitHub** (the API rejects with HTTP 403 until the repo is made public *or* the account is upgraded to Pro/Team/Enterprise).
+This repo is **public**, so GitHub enforces rulesets on the Free tier. Three repository rulesets are active. They are defined as code in `.github/` and (re-)applied with [`scripts/apply-branch-protection.sh`](scripts/apply-branch-protection.sh) (requires `gh` CLI):
 
-The ruleset that should be applied the moment one of those conditions is met lives at [`.github/branch-protection-ruleset.json`](.github/branch-protection-ruleset.json) and can be applied with [`scripts/apply-branch-protection.sh`](../scripts/apply-branch-protection.sh).
+- **"Protect main"** (`.github/branch-protection-ruleset.json`, target: default branch):
+  - all changes go through a pull request — direct pushes are blocked
+  - required status checks, strict (branch must be up to date with `main`): `test (3.11)`, `test (3.12)`, `no-audio-egress`
+  - force pushes and branch deletion blocked
+  - conversation resolution required before merge; stale reviews are dismissed on new pushes
+  - 0 required approvers, so a solo maintainer can self-merge their own PRs (an author can never approve their own PR)
+  - **no bypass actors** — the rules bind the owner/admin too, same policy as `Zesseth/Sahkonseuranta`
+- **"Protect release tags v*"** (`.github/tag-protection-ruleset.json`, target: tags `v*`): creation, update and deletion are blocked for everyone except the owner (bypass), so an external contributor cannot cut or overwrite a release tag.
+- **"Automatic Copilot review for main"** (`.github/copilot-review-ruleset.json`, target: `main`): Copilot code review runs on pushes; draft PRs are not reviewed.
 
-It protects `main` with:
+If CI job names change in `.github/workflows/`, update the `required_status_checks` contexts in `branch-protection-ruleset.json` to match the check run names and re-run the script.
 
-- direct pushes blocked (PR required)
-- force pushes blocked
-- branch deletion blocked
-- conversation resolution required before merge
-- 0 required approvers (so a solo dev can self-merge)
-- the `admin` role (`actor_id: 5`) is in the bypass list so the owner can still fix `main` directly when needed
+Re-apply or repair all rulesets at any time with:
 
-Before flipping the visibility switch from private to public, verify:
-
-- [ ] No secrets or `.env` files in history (`git log --all -p | rg -i 'token|secret|password|api[_-]?key'` returns clean).
-- [ ] No user audio fixtures committed.
-- [ ] All third-party model checkpoints in `MODEL_SOURCES.md` are license-compatible with AGPL-3.0-or-later.
-- [ ] `PRIVACY.md` and the no-audio-egress harness are in CI and green.
-- [ ] `CONTRIBUTING.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md` (TBD), and an issue template (TBD) are in place.
-- [ ] CI is green on `main` and on the last 5 PRs.
-- [ ] Run `./scripts/apply-branch-protection.sh` immediately after the visibility change so `main` is locked the moment external contributors can see it. For full-public hardening, consider also flipping the bypass actor's `bypass_mode` from `always` to `pull_request` so admin bypasses still go through a PR audit trail.
-
-When all of the above is checked, change repo visibility and apply the ruleset. Until then, treat `main` discipline as a self-imposed convention — there is no GitHub-side enforcement on Free-tier private repos.
+```bash
+./scripts/apply-branch-protection.sh
+```
 
 ---
 
-## 10. Central AI memory (machine: paradox)
+## 10. Central AI memory
 
-This repository is developed on the machine `paradox`. All agent session
-notes, learnings and logs for this project are stored in the central memory
-repository `/mnt/data/Repos/ai-memory` (GitHub: Zesseth/ai-memory), under
-`projects/BeatForge/`:
+All agent session notes, learnings and logs for this project are stored in
+the central memory repository `ai-memory` (GitHub: Zesseth/ai-memory), under
+`projects/BeatForge/` (same parent directory as this repo on the development
+machine):
 
-- At session start run `git -C /mnt/data/Repos/ai-memory pull --ff-only`
-  and read the latest project notes there before re-deriving context.
+- At session start run `git -C ../ai-memory pull --ff-only` and read the
+  latest project notes there before re-deriving context.
 - After saving notes, commit and push ai-memory (`git add . && git commit
   -m "<description>" && git push origin main`). Never end a session with
   uncommitted memory content. A user-level Vibe hook syncs ai-memory both

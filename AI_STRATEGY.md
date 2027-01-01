@@ -146,7 +146,7 @@ When selecting local models, we evaluate based on:
 
 1. **License Compatibility:** Must be compatible with AGPL-3.0-or-later (Apache-2.0 or MIT preferred)
 2. **Quality:** Performance on the symbolic drum-refine task (schema-valid edit lists, musically sensible changes)
-3. **Resource Efficiency:** Memory and compute requirements on Debian 12+ target hardware
+3. **Resource Efficiency:** Memory and compute requirements on typical modern Linux hardware
 4. **Stability:** Proven track record, minimal breaking changes
 5. **Maintenance:** Active upstream support and updates
 6. **Download Size:** Reasonable for users to download and store
