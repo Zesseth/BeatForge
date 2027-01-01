@@ -32,6 +32,7 @@ The architecture is intentionally **rules-first, ML-as-a-pluggable-enhancement**
    - **M4–M5** (ML-backed) — **structurally equivalent** outputs (note-count per bar ± 5%, same section structure, same overall density profile). Byte-identical outputs across CPU/GPU/CUDA versions are **not** promised.
 5. **AGPL-3.0-or-later licensing flows downstream.** BeatForge is strong copyleft. Do not introduce a dependency, model checkpoint, or dataset that ships under a license incompatible with AGPL-3.0-or-later — that means no non-commercial, research-only, custom EULA, or field-of-use-restricted assets, and no Apache-2.0 *code* that contains incompatible patent terms in edge cases (vanilla Apache-2.0 IS one-way compatible into AGPL-3.0, so most permissive deps are fine). When in doubt, comment on the issue and wait for human review.
 6. **No secrets in commits. No AI-authorship trailers in commit messages.** The human merging the PR is the author. `Co-authored-by: Mistral Vibe` and any similar AI-authorship trailer are banned.
+7. **ALL pull requests are created as DRAFT.** Never open a PR as "ready for review". Never click "Ready for review" without the repo owner's explicit, per-PR approval. Reason: the "Automatic Copilot review for main" ruleset (see § 9) makes GitHub Copilot review non-draft PRs automatically, and the owner gates that step personally. The ruleset has `review_draft_pull_requests: false`, so draft PRs are never reviewed automatically. When asked to "open a PR", always use `gh pr create --draft`. If asked to mark a PR ready, confirm first: "Marking this ready will trigger automatic Copilot review — confirm?"
 
 ---
 
@@ -192,6 +193,7 @@ If an issue is ambiguous, comment on it describing the ambiguity and your propos
 - Commit messages: Conventional Commits style preferred (`feat:`, `fix:`, `docs:`, `chore:`). Reference the issue with `Closes #N` in the PR body.
 - One issue = one PR whenever possible. If a PR closes multiple issues, list them all in the description.
 - Do **not** add `Co-authored-by: Mistral Vibe` or any other AI-authorship trailer. The author is the human who merges.
+- **Open every PR as a draft** (`gh pr create --draft ...`). The owner personally marks PRs ready for review — this gates the automatic Copilot code review (§ 9), which only runs on non-draft PRs. Never mark a PR ready without explicit per-PR approval from the owner.
 
 ---
 
