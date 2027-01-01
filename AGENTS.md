@@ -32,6 +32,7 @@ The architecture is intentionally **rules-first, ML-as-a-pluggable-enhancement**
    - **M4–M5** (ML-backed) — **structurally equivalent** outputs (note-count per bar ± 5%, same section structure, same overall density profile). Byte-identical outputs across CPU/GPU/CUDA versions are **not** promised.
 5. **AGPL-3.0-or-later licensing flows downstream.** BeatForge is strong copyleft. Do not introduce a dependency, model checkpoint, or dataset that ships under a license incompatible with AGPL-3.0-or-later — that means no non-commercial, research-only, custom EULA, or field-of-use-restricted assets, and no Apache-2.0 *code* that contains incompatible patent terms in edge cases (vanilla Apache-2.0 IS one-way compatible into AGPL-3.0, so most permissive deps are fine). When in doubt, comment on the issue and wait for human review.
 6. **No secrets in commits. No AI-authorship trailers in commit messages.** The human merging the PR is the author. `Co-authored-by: Mistral Vibe` and any similar AI-authorship trailer are banned.
+7. **ALL pull requests are created as DRAFT.** Never open a PR as "ready for review". Never click "Ready for review" without the repo owner's explicit, per-PR approval. Reason: GitHub Copilot auto-reviews all non-draft PRs, and the owner gates that step personally. Draft PRs are invisible to Copilot review. When asked to "open a PR", always use `gh pr create --draft`. If asked to mark a PR ready, confirm first: "Marking this ready will trigger automatic Copilot review — confirm?"
 
 ---
 
@@ -192,6 +193,7 @@ If an issue is ambiguous, comment on it describing the ambiguity and your propos
 - Commit messages: Conventional Commits style preferred (`feat:`, `fix:`, `docs:`, `chore:`). Reference the issue with `Closes #N` in the PR body.
 - One issue = one PR whenever possible. If a PR closes multiple issues, list them all in the description.
 - Do **not** add `Co-authored-by: Mistral Vibe` or any other AI-authorship trailer. The author is the human who merges.
+- **Open every PR as a draft** (`gh pr create --draft ...`). The owner personally marks PRs ready for review — this gates GitHub Copilot's automatic review, which only runs on non-draft PRs. Never mark a PR ready without explicit per-PR approval from the owner.
 
 ---
 
@@ -225,3 +227,36 @@ Re-apply or repair all rulesets at any time with:
 ```bash
 ./scripts/apply-branch-protection.sh
 ```
+
+---
+
+## 10. Central AI memory
+
+All agent session notes, learnings and logs for this project are stored in
+the central memory repository `ai-memory` (GitHub: Zesseth/ai-memory), under
+`projects/BeatForge/` (same parent directory as this repo on the development
+machine):
+
+- At session start run `git -C ../ai-memory pull --ff-only` and read the
+  latest project notes there before re-deriving context.
+- After saving notes, commit and push ai-memory (`git add . && git commit
+  -m "<description>" && git push origin main`). Never end a session with
+  uncommitted memory content. A user-level Vibe hook syncs ai-memory both
+  ways after every turn as a safety net, but do not rely on it as the
+  primary mechanism.
+- Never store API keys or other secrets in any repository.
+
+### Ready-PR push discipline (Review new pushes is enabled)
+
+Every push to a **ready** PR triggers a NEW Copilot review and consumes AI
+credits (repo rulesets have `review_on_push=true`). Follow this workflow:
+
+1. **Feature branches and draft PRs:** push freely in small increments — no
+   review is triggered (`review_draft_pull_requests=false`).
+2. **Ready PRs (in review):** WAIT for the Copilot review to finish, collect
+   ALL fixes, and push them as ONE combined batch. Never push fix-by-fix to
+   a ready PR.
+3. **If small incremental changes are unavoidable on a ready PR:** ask the
+   owner to convert the PR back to draft for the work period — pushes in
+   draft trigger no review. Note: the draft-to-ready transition itself
+   triggers a new review, so the round-trip costs one review; use judiciously.

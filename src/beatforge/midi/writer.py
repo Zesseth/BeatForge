@@ -54,15 +54,22 @@ def write_drum_midi(
     events: list[DrumEvent],
     out_path: Path | str,
     *,
-    bpm: int = DEFAULT_BPM,
+    bpm: float = DEFAULT_BPM,
     time_signature: tuple[int, int] = DEFAULT_TIME_SIGNATURE,
     ppq: int = DEFAULT_PPQ,
+    end_tick: int | None = None,
 ) -> Path:
     """Serialise ``events`` to a Standard MIDI File at ``out_path``.
 
     All notes are forced to MIDI channel 10 (mido index 9). The tempo and
     time-signature meta events are emitted at tick 0. The track is closed
     with an ``end_of_track`` meta event.
+
+    ``bpm`` may be fractional — the tempo meta event preserves it so the
+    playback tempo matches the tempo used for timestamp-to-tick conversion
+    (review, PR #50). ``end_tick`` optionally pads the track to an absolute
+    tick (e.g. the final bar boundary) so the file length matches the
+    intended duration instead of ending at the last note-off.
     """
     if ppq <= 0:
         raise ValueError(f"ppq must be positive: {ppq}")
@@ -116,7 +123,12 @@ def write_drum_midi(
                 time=delta,
             )
         )
-    track.append(mido.MetaMessage("end_of_track", time=0))
+    if end_tick is not None:
+        # Pad to the requested absolute tick (e.g. the final bar boundary).
+        delta = max(0, end_tick - prev_tick)
+        track.append(mido.MetaMessage("end_of_track", time=delta))
+    else:
+        track.append(mido.MetaMessage("end_of_track", time=0))
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
